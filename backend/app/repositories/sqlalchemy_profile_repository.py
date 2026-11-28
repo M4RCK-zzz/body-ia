@@ -1,12 +1,15 @@
 from uuid import UUID
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
 from app.core.errors import ConflictError
 from app.domain.profiles import ProfileStatus
+from app.models.access import ProfileAccess
 from app.models.profile import Profile
 from app.repositories.profile_repository import ProfileRepository
-from app.models.access import ProfileAccess
+
 
 class SqlAlchemyProfileRepository(ProfileRepository):
     def __init__(self, session: Session) -> None:
@@ -29,7 +32,7 @@ class SqlAlchemyProfileRepository(ProfileRepository):
             raise ConflictError("Ya existe un expediente con ese código.") from exc
         return profile
 
-def list_accessible(
+    def list_accessible(
         self, *, user_id: UUID, status: ProfileStatus | None, limit: int, offset: int
     ) -> tuple[list[tuple[Profile, str]], int]:
         conditions = [ProfileAccess.user_id == user_id, ProfileAccess.revoked_at.is_(None)]

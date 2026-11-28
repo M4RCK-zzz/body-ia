@@ -64,18 +64,29 @@ export function ProfileDetailPage() {
             <AccessBadge level={p.my_access} />
           </h1>
         </div>
-        {isOwner && p.status !== "restricted" ? (
-          <button
-            type="button"
-            className={`bv-btn ${isActive ? "bv-btn--danger" : "bv-btn--primary"}`}
-            disabled={statusChange.isPending}
-            onClick={() =>
-              statusChange.mutate({ id: p.id, action: isActive ? "archive" : "restore" })
-            }
-          >
-            {isActive ? "Archivar expediente" : "Restaurar expediente"}
-          </button>
-        ) : null}
+        <div className="bv-actions">
+          <Link to={`/analytics/${p.id}`} className="bv-btn bv-btn--small">
+            Ver analítica
+          </Link>
+          <Link to={`/simulations/${p.id}`} className="bv-btn bv-btn--small">
+            Simulador
+          </Link>
+          <Link to={`/viewer/${p.id}`} className="bv-btn bv-btn--small">
+            Abrir visor 3D
+          </Link>
+          {isOwner && p.status !== "restricted" ? (
+            <button
+              type="button"
+              className={`bv-btn ${isActive ? "bv-btn--danger" : "bv-btn--primary"}`}
+              disabled={statusChange.isPending}
+              onClick={() =>
+                statusChange.mutate({ id: p.id, action: isActive ? "archive" : "restore" })
+              }
+            >
+              {isActive ? "Archivar expediente" : "Restaurar expediente"}
+            </button>
+          ) : null}
+        </div>
       </header>
 
       {statusChange.isError ? (

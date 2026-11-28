@@ -2,6 +2,14 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
+
+# Backups locales (nunca al repo)
+backups/
+
+# Certificados TLS (claves privadas: nunca al repo)
+docker/nginx/certs/*
+!docker/nginx/certs/.gitkeep
 
 # Python
 __pycache__/
@@ -16,9 +24,14 @@ node_modules/
 dist/
 *.tsbuildinfo
 
+# Fuente temporal del atlas 3D (clonada, no versionada)
+.tmp/
+
 # Datos privados y modelos pesados
 backend/storage/*
 !backend/storage/.gitkeep
+backend/models/*
+!backend/models/.gitkeep
 backend/models_ai/*
 !backend/models_ai/.gitkeep
 *.task
@@ -29,3 +42,8 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+# Empaquetado local
+*.egg-info/
+
+# Galería local de auditoría visual (no se versiona)
+.uipreview/
