@@ -1,5 +1,15 @@
 # Runbook · Disco lleno
 
+> **Comandos de Compose: usa `$DC`.** En este runbook todas las órdenes de Compose son
+> `$DC <subcomando>`, con el atajo definido en `docs/runbooks/deploy.md`:
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> ```
+>
+> `--env-file .env.prod` **no es opcional**: sin él Compose interpola `${POSTGRES_PASSWORD}`
+> y `${DOMAIN}` desde `.env` (raíz), que no existe en el repo, y la orden aborta.
+
 ## Síntoma
 
 - `/api/health/ready` → `503` con `storage: false` (la prueba de escritura falla).
@@ -12,7 +22,7 @@
 df -h                                     # espacio por volumen
 docker system df                          # imágenes, contenedores y volúmenes
 du -sh /var/lib/docker/volumes/bodyvision_storage/_data   # storage de la app
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 50 backend
+$DC logs --tail 50 backend
 ```
 
 ## Qué se puede borrar sin pensar
@@ -35,11 +45,11 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 50 b
 
 ```bash
 # 1. Ver qué borraría (DRY RUN, por defecto)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm retention --once
+$DC run --rm retention --once
 
 # 2. Revisar el log y, si es correcto, purgar de verdad
 #    (`--apply` se AÑADE al `--once` del servicio: el entrypoint fija el módulo)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm retention --apply
+$DC run --rm retention --apply
 ```
 
 ## Prevención

@@ -167,13 +167,17 @@
 
 ## 9. Despliegue
 
+- [ ] **9.0** Atajo `$DC` definido (lo usan este checklist y los runbooks).
+  - `export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"`
+  - Sin `--env-file .env.prod`, Compose interpola `${...}` desde `.env` (raíz), que no
+    existe en el repo, y los comandos abortan.
 - [ ] **9.1** Composición válida.
-  - `docker compose -f docker-compose.yml -f docker-compose.prod.yml config` → sin errores.
+  - `$DC config` → sin errores (`$DC` se define en el §9.0 de este checklist).
 - [ ] **9.2** Stack completo levantado.
-  - `docker compose ... up -d` → `backend`, `worker-pose`, `worker-report`,
+  - `$DC up -d` → `backend`, `worker-pose`, `worker-report`,
     `worker-simulation` y `frontend` en **healthy**.
 - [ ] **9.3** Las migraciones corren **antes** que la API (`migrate` one-shot en `Exited (0)`).
-- [ ] **9.4** Base **no publicada**: `docker compose ... ps` → `db` sin `0.0.0.0:5432`.
+- [ ] **9.4** Base **no publicada**: `$DC ps` → `db` sin `0.0.0.0:5432`.
 - [ ] **9.5** HTTPS funcionando.
   - `curl -I https://$DOMAIN/` → 200 con `Strict-Transport-Security`.
   - `curl -I http://$DOMAIN/` → **301** a `https://`.
@@ -257,7 +261,7 @@
 
 | Resultado | Valor |
 |---|---|
-| Ítems verificados | _n_ / 75 |
+| Ítems verificados | _n_ / 76 |
 | Fallos abiertos | _ninguno / lista_ |
 | Desviaciones respecto al plan | _ninguna / lista_ |
 | `pytest -q` | _passed_ |

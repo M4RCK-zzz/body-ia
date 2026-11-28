@@ -369,14 +369,26 @@ desplegar, observar y recuperar.
 
 ### Despliegue con Docker
 
-```powershell
-Copy-Item .env.prod.example .env.prod     # rellena DOMAIN, POSTGRES_PASSWORD y JWT_SECRET
+```bash
+cp .env.prod.example .env.prod            # rellena DOMAIN, POSTGRES_PASSWORD y JWT_SECRET
 # Prueba local con HTTPS autofirmado:
 #   DOMAIN=localhost  ALLOW_SELFSIGNED=true
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+
+# Atajo para todos los comandos de Compose (lo usan también los runbooks).
+# `--env-file .env.prod` es obligatorio: sin él Compose lee `${...}` de `.env`
+# (raíz), que no existe en el repo, y aborta.
+export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+
+python backend/scripts/validate_compose.py --env .env.prod   # ✓ antes de construir
+$DC build
+$DC run --rm migrate
+$DC up -d
+$DC ps
 ```
+
+> En PowerShell el atajo equivalente es
+> `$DC = "docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"`
+> y se invoca con `iex "$DC ps"`; en `cmd`/PowerShell también sirve escribir los dos `-f` a mano.
 
 - **Nginx** sirve la SPA y hace de proxy de `/api` **bajo el mismo origen** (TLS, CSP,
   HSTS, `limit_req`).
@@ -439,9 +451,9 @@ bash backend/scripts/restore.sh /backups/<ts> --target bodyvision_qa
 # Contenedores de operación (imagen `docker/ops.Dockerfile`: PostgreSQL 16 + cliente).
 # La imagen de la API NO trae `pg_dump`/`pg_restore`/`psql`, por eso estos servicios
 # usan una imagen propia. Los flags se añaden al comando, no lo sustituyen.
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm restore --target bodyvision_qa
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm retention --apply
+$DC run --rm backup
+$DC run --rm restore --target bodyvision_qa
+$DC run --rm retention --apply
 ```
 
 Cada backup produce `db.dump` (`pg_dump -Fc`), `storage.tar` (imágenes y binarios de reportes,
@@ -472,7 +484,7 @@ vuelta + `alembic check` + pytest + ruff), frontend (`npm ci` + lint + build con
 
 ### Documentación de cierre
 
-- `docs/QA_CHECKLIST.md` — 75 ítems con comando, evidencia y firma.
+- `docs/QA_CHECKLIST.md` — 76 ítems con comando, evidencia y firma.
 - `docs/SEGURIDAD_Y_PRIVACIDAD.md` — modelo de amenazas, mapa de datos y riesgos residuales.
 - `docs/runbooks/` — `deploy`, `rollback`, `backup-restore`, `incident-response`,
   `key-rotation`, `worker-down`, `disk-full`, `database-unavailable`.

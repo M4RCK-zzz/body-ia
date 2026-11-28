@@ -1,5 +1,15 @@
 # Runbook · Worker caído o cola atascada
 
+> **Comandos de Compose: usa `$DC`.** En este runbook todas las órdenes de Compose son
+> `$DC <subcomando>`, con el atajo definido en `docs/runbooks/deploy.md`:
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> ```
+>
+> `--env-file .env.prod` **no es opcional**: sin él Compose interpola `${POSTGRES_PASSWORD}`
+> y `${DOMAIN}` desde `.env` (raíz), que no existe en el repo, y la orden aborta.
+
 ## Síntoma
 
 - `/api/health/workers` muestra `alive: false` o `status: degraded`.
@@ -10,19 +20,19 @@
 
 ```bash
 # 1. ¿El proceso está vivo?
-docker compose -f docker-compose.yml -f docker-compose.prod.yml ps \
+$DC ps \
   worker-pose worker-report worker-simulation
 
 # 2. Últimos logs
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 100 worker-report
+$DC logs --tail 100 worker-report
 
 # 3. Latidos en BD
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec db \
+$DC exec db \
   psql -U bodyvision -d bodyvision -c \
   "SELECT name, worker_version, last_seen_at, iterations, last_error FROM worker_heartbeats ORDER BY name;"
 
 # 4. Cola pendiente
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec db \
+$DC exec db \
   psql -U bodyvision -d bodyvision -c \
   "SELECT status, count(*) FROM reports GROUP BY status;
    SELECT status, count(*) FROM simulations GROUP BY status;

@@ -1,5 +1,15 @@
 # Runbook · Rotación de secretos
 
+> **Comandos de Compose: usa `$DC`.** En este runbook todas las órdenes de Compose son
+> `$DC <subcomando>`, con el atajo definido en `docs/runbooks/deploy.md`:
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> ```
+>
+> `--env-file .env.prod` **no es opcional**: sin él Compose interpola `${POSTGRES_PASSWORD}`
+> y `${DOMAIN}` desde `.env` (raíz), que no existe en el repo, y la orden aborta.
+
 ## `JWT_SECRET` (rotación periódica o compromiso)
 
 **Efecto:** todas las sesiones activas se invalidan; los usuarios deben volver a entrar.
@@ -10,7 +20,7 @@ Planificarlo con comunicación previa.
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 
 # 2. Actualizar .env.prod (nunca en el repo) y recrear SOLO los servicios que lo usan
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate \
+$DC up -d --force-recreate \
   backend worker-report worker-simulation
 
 # 3. Verificar
@@ -24,11 +34,11 @@ dejar configuraciones mezcladas.
 
 ```bash
 # 1. Cambiar en PostgreSQL
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec db \
+$DC exec db \
   psql -U bodyvision -c "ALTER USER bodyvision WITH PASSWORD '<nueva>';"
 
 # 2. Actualizar .env.prod y recrear API y workers
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --force-recreate \
+$DC up -d --force-recreate \
   backend worker-pose worker-report worker-simulation
 
 # 3. Verificar readiness y un login real

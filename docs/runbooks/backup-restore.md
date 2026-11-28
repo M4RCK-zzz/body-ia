@@ -1,5 +1,15 @@
 # Runbook · Backup y restauración
 
+> **Comandos de Compose: usa `$DC`.** En este runbook todas las órdenes de Compose son
+> `$DC <subcomando>`, con el atajo definido en `docs/runbooks/deploy.md`:
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> ```
+>
+> `--env-file .env.prod` **no es opcional**: sin él Compose interpola `${POSTGRES_PASSWORD}`
+> y `${DOMAIN}` desde `.env` (raíz), que no existe en el repo, y la orden aborta.
+
 **Objetivo de recuperación (D11): RPO 24 h · RTO 2 h.**
 Un backup no verificado no es un backup: la restauración de ensayo es parte del procedimiento.
 
@@ -24,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File backend\scripts\backup.ps1 -UseDocker
 **Linux**
 ```bash
 bash backend/scripts/backup.sh                     # con pg_dump en el host
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup
+$DC run --rm backup
 ```
 
 **En contenedor (sin cliente de PostgreSQL en el host).** Los servicios `backup` y
@@ -35,7 +45,7 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup
 valle. Ejemplo de cron:
 
 ```
-0 3 * * * cd /opt/bodyvision && docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm backup >> /var/log/bodyvision-backup.log 2>&1
+0 3 * * * cd /opt/bodyvision && $DC run --rm backup >> /var/log/bodyvision-backup.log 2>&1
 ```
 
 ## Restauración de ensayo (obligatoria)
@@ -48,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File backend\scripts\restore.ps1 `
 bash backend/scripts/restore.sh /backups/20260101T030000Z --target bodyvision_qa
 # En contenedor: la carpeta es la del bind mount `./backups`; sin argumento usa la
 # más reciente de $BACKUP_DIR.
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm restore --target bodyvision_qa
+$DC run --rm restore --target bodyvision_qa
 ```
 
 Qué comprueba el script, en este orden:

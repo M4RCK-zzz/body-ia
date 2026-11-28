@@ -3,6 +3,16 @@
 **Objetivo:** llevar una versión nueva a producción sin pérdida de datos ni ventana de
 inconsistencia. **Tiempo esperado:** 15–30 min. **Riesgo:** medio (migraciones).
 
+> **Atajo `$DC` (lo usan todos los runbooks).** El stack son dos ficheros superpuestos y el
+> fichero de variables es `.env.prod`, **no** `.env`. `--env-file .env.prod` no es opcional:
+> sin él Compose interpola `${POSTGRES_PASSWORD}`/`${DOMAIN}` desde `.env` (raíz), que no
+> existe en el repo, y aborta con *"Define POSTGRES_PASSWORD en el archivo .env de la raíz"*.
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> $DC ps    # comprobación rápida del atajo
+> ```
+
 ## Antes de empezar
 
 - [ ] CI en verde en la rama que se va a desplegar (ruff, pytest, lint, build, compose).
@@ -20,19 +30,19 @@ git fetch --tags && git checkout <tag>
 git log --oneline -1   # confirmar versión
 
 # 2. Construir imágenes (sin levantar nada todavía)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+$DC build
 
 # 3. Validar la composición antes de tocar producción
 python backend/scripts/validate_compose.py --env .env.prod
 
 # 4. Migraciones (job one-shot; si falla, SE ABORTA y no se levanta la API)
-docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+$DC run --rm migrate
 
 # 5. Levantar/recrear servicios
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+$DC up -d
 
 # 6. Verificar
-docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+$DC ps
 curl -fsS https://$DOMAIN/api/health/live
 curl -fsS https://$DOMAIN/api/health/ready
 curl -fsS -H "Authorization: Bearer $ADMIN_TOKEN" https://$DOMAIN/api/health/workers

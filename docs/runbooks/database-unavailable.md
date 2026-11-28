@@ -1,5 +1,15 @@
 # Runbook · Base de datos no disponible
 
+> **Comandos de Compose: usa `$DC`.** En este runbook todas las órdenes de Compose son
+> `$DC <subcomando>`, con el atajo definido en `docs/runbooks/deploy.md`:
+>
+> ```bash
+> export DC="docker compose --env-file .env.prod -f docker-compose.yml -f docker-compose.prod.yml"
+> ```
+>
+> `--env-file .env.prod` **no es opcional**: sin él Compose interpola `${POSTGRES_PASSWORD}`
+> y `${DOMAIN}` desde `.env` (raíz), que no existe en el repo, y la orden aborta.
+
 ## Síntoma
 
 - `/api/health/ready` → `503` con `database: false`.
@@ -9,11 +19,11 @@
 ## Diagnóstico
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml ps db
-docker compose -f docker-compose.yml -f docker-compose.prod.yml logs --tail 100 db
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec db \
+$DC ps db
+$DC logs --tail 100 db
+$DC exec db \
   pg_isready -U bodyvision -d bodyvision
-docker compose -f docker-compose.yml -f docker-compose.prod.yml exec db \
+$DC exec db \
   psql -U bodyvision -d bodyvision -c "SELECT 1;"
 ```
 

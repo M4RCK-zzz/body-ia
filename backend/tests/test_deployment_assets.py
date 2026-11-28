@@ -176,6 +176,30 @@ def test_env_templates_cover_every_setting() -> None:
     assert not missing, f".env.prod.example sin: {sorted(missing)}"
 
 
+def test_compose_commands_in_docs_pass_the_env_file() -> None:
+    """Los runbooks y el README no pueden volver a la forma que aborta en limpio.
+
+    `docker compose -f docker-compose.yml -f docker-compose.prod.yml` sin
+    `--env-file .env.prod` interpola desde `.env` (raíz), que no existe en el
+    repo, así que `${POSTGRES_PASSWORD:?...}` corta el comando.
+    """
+    docs = [ROOT / "README.md", *sorted((ROOT / "docs" / "runbooks").glob("*.md"))]
+    offenders = []
+    for path in docs:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if "docker compose -f" not in line or "--env-file" in line:
+                continue
+            offenders.append(f"{path.relative_to(ROOT)}:{number}")
+    assert not offenders, "Compose sin --env-file .env.prod: " + ", ".join(offenders)
+
+    # El atajo está definido y el runbook de despliegue es su fuente.
+    deploy = (ROOT / "docs" / "runbooks" / "deploy.md").read_text(encoding="utf-8")
+    assert (
+        'export DC="docker compose --env-file .env.prod '
+        '-f docker-compose.yml -f docker-compose.prod.yml"' in deploy
+    )
+
+
 def test_requirements_dev_pulls_the_runtime_requirements() -> None:
     """El CI instala solo `requirements-dev.txt`: sin `-r requirements.txt` no hay
     `alembic` ni FastAPI y el paso de migraciones falla."""

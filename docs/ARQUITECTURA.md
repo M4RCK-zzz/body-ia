@@ -564,7 +564,7 @@ pueda desplegar, observar y recuperar.
 - **Acciones de auditoría nuevas:** `media.purged`, `report.purged`, `simulation.purged`, y
   `request_id` añadido al `detail` de todos los eventos.
 - **Frontend:** un solo lockfile (npm) y resolución correcta de `VITE_API_URL` vacío.
-- **Documentación de cierre:** `docs/QA_CHECKLIST.md` (75 ítems con evidencia),
+- **Documentación de cierre:** `docs/QA_CHECKLIST.md` (76 ítems con evidencia),
   `docs/SEGURIDAD_Y_PRIVACIDAD.md` (modelo de amenazas, mapa de datos, riesgos residuales),
   8 runbooks y este ADR. El proyecto queda cerrado en sus 9 fases.
 
