@@ -35,7 +35,15 @@ class Settings(BaseSettings):
     hsts_include_subdomains: bool = True
     # Confiar en las cabeceras del proxy inverso (`X-Real-IP`). Debe ser `bool`:
     # con `str`, el literal "false" sería truthy y abriría el spoofing de IP.
+    # Se conserva por compatibilidad (Nginx); si se define `PROXY_MODE`, manda este.
     trusted_proxies: bool = False
+    # Cabecera de la que sale la IP del cliente para el rate limit:
+    #   none           -> la IP de la conexión TCP (sin proxy delante)
+    #   real-ip        -> `X-Real-IP`, que Nginx reescribe con `$remote_addr`
+    #   forwarded-for  -> último salto de `X-Forwarded-For` (Render, Heroku, Fly)
+    # El valor por defecto es `none` para no confiar en cabeceras que el cliente
+    # podría falsificar si la API quedara expuesta directamente.
+    proxy_mode: Literal["none", "real-ip", "forwarded-for"] = "none"
 
     # --- Rate limiting (Fase 9) ---
     rate_limit_enabled: bool = True
@@ -51,6 +59,21 @@ class Settings(BaseSettings):
     worker_stale_seconds: int = Field(default=120, ge=30, le=3600)
 
     database_url: str
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalise_database_url(cls, value: str) -> str:
+        """Acepta las URLs que entregan los PaaS (Render, Heroku, Fly).
+
+        Esos proveedores inyectan `postgres://...` (o `postgresql://...`), pero
+        SQLAlchemy 2 exige el driver explícito: sin esto, el arranque falla con
+        `No module named 'psycopg2'`. `postgresql+psycopg://` se deja intacto.
+        """
+        url = value.strip()
+        for scheme in ("postgres://", "postgresql://"):
+            if url.startswith(scheme):
+                return "postgresql+psycopg://" + url[len(scheme) :]
+        return url
 
     upload_dir: Path = BACKEND_DIR / "storage"
     max_upload_mb: int = Field(default=10, ge=1, le=50)
@@ -97,6 +120,13 @@ class Settings(BaseSettings):
         if secret.lower().startswith("change-me"):
             raise ValueError("JWT_SECRET conserva el valor de ejemplo; genera uno real.")
         return value
+
+    @property
+    def effective_proxy_mode(self) -> str:
+        """Modo de proxy en vigor: `PROXY_MODE` o el legado `TRUSTED_PROXIES`."""
+        if self.proxy_mode != "none":
+            return self.proxy_mode
+        return "real-ip" if self.trusted_proxies else "none"
 
     @property
     def is_production(self) -> bool:

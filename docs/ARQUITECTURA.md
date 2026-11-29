@@ -474,10 +474,12 @@ pueda desplegar, observar y recuperar.
 6. **Rate limiting propio, sin Redis (D5, D6).** `SlidingWindowLimiter` en memoria, claves
    hasheadas (nunca IP ni email en claro), reglas por endpoint (login 5/min y 20/h por email,
    subidas 60/h, descargas 120/h, techo de 600/min) y `limit_req` en Nginx como segunda
-   barrera. `/api/health*` y la documentación **nunca** se limitan. La IP se toma de
-   `X-Real-IP`, que Nginx **sobrescribe** con `$remote_addr`: `X-Forwarded-For` no se lee
-   nunca, así que rotarlo no evade el límite (con `TRUSTED_PROXIES=false` se usa la IP de la
-   conexión TCP). Limitación aceptada: con N réplicas el límite efectivo es N×.
+   barrera. `/api/health*` y la documentación **nunca** se limitan. La IP se toma según
+   `PROXY_MODE`: `real-ip` usa `X-Real-IP`, que Nginx **sobrescribe** con `$remote_addr`;
+   `forwarded-for` usa el **último** salto de `X-Forwarded-For`, el que añade el proxy del
+   PaaS (Render); `none` usa la IP de la conexión TCP. El primer salto de `X-Forwarded-For`
+   no se lee **nunca**, así que rotarlo no evade el límite. Limitación aceptada: con N
+   réplicas el límite efectivo es N×.
 7. **Sesión en `sessionStorage` con CSP estricta (D7).** Se mantiene el contrato de bearer
    token (sin CSRF por diseño) y se compensa con CSP sin `unsafe-inline` ni `unsafe-eval` en
    script, `frame-ancestors 'none'` y vida de sesión atada a la pestaña. El riesgo residual
@@ -558,13 +560,13 @@ pueda desplegar, observar y recuperar.
 - **Endpoints nuevos:** `GET /api/health/live`, `/health/ready` y `/health/workers`
   (este último **solo `admin`**: expone versiones de worker, iteraciones y `last_error`).
 - **Config nueva:** `DOMAIN`, `ENABLE_API_DOCS`, `SECURITY_HEADERS`, `HSTS_MAX_AGE`,
-  `TRUSTED_PROXIES`, `RATE_LIMIT_*` (7), `LOG_JSON`, `WORKER_STALE_SECONDS`,
+  `TRUSTED_PROXIES`, `PROXY_MODE`, `RATE_LIMIT_*` (7), `LOG_JSON`, `WORKER_STALE_SECONDS`,
   `REPORT_RETENTION_DAYS`, `SIMULATION_RETENTION_DAYS`, `RETENTION_DRY_RUN`,
   `RETENTION_POLL_SECONDS`.
 - **Acciones de auditoría nuevas:** `media.purged`, `report.purged`, `simulation.purged`, y
   `request_id` añadido al `detail` de todos los eventos.
 - **Frontend:** un solo lockfile (npm) y resolución correcta de `VITE_API_URL` vacío.
-- **Documentación de cierre:** `docs/QA_CHECKLIST.md` (76 ítems con evidencia),
+- **Documentación de cierre:** `docs/QA_CHECKLIST.md` (77 ítems con evidencia),
   `docs/SEGURIDAD_Y_PRIVACIDAD.md` (modelo de amenazas, mapa de datos, riesgos residuales),
   8 runbooks y este ADR. El proyecto queda cerrado en sus 9 fases.
 

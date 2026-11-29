@@ -77,3 +77,30 @@ def test_json_logs_and_hsts_follow_environment() -> None:
 def test_retention_is_dry_run_by_default() -> None:
     assert _settings().retention_dry_run is True
     assert _settings(retention_dry_run=False).retention_dry_run is False
+
+
+# --- URLs de PaaS (Render/Heroku/Fly) y modo de proxy ------------------------
+
+
+def test_database_url_from_a_paas_is_normalised_to_the_psycopg_driver() -> None:
+    """Render entrega `postgres://`; SQLAlchemy necesita el driver explícito."""
+    assert (
+        _settings(database_url="postgres://u:p@dpg-x.oregon-postgres.render.com/db").database_url
+        == "postgresql+psycopg://u:p@dpg-x.oregon-postgres.render.com/db"
+    )
+    assert (
+        _settings(database_url="postgresql://u:p@h:5432/db").database_url
+        == "postgresql+psycopg://u:p@h:5432/db"
+    )
+
+
+def test_database_url_with_explicit_driver_is_left_untouched() -> None:
+    url = "postgresql+psycopg://u:p@localhost:5432/db"
+    assert _settings(database_url=url).database_url == url
+
+
+def test_database_url_strips_surrounding_whitespace() -> None:
+    """Un salto de línea pegado en el panel del PaaS no debe romper el arranque."""
+    assert _settings(database_url="  postgres://u:p@h/db\n").database_url == (
+        "postgresql+psycopg://u:p@h/db"
+    )

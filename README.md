@@ -403,6 +403,10 @@ $DC ps
 El despliegue de producción es el de arriba (Docker + Nginx). Como extra, el frontend puede
 publicarse en Vercel sin tocar nada de eso: `frontend/vercel.json` ya trae lo necesario.
 
+La API de esta demo puede vivir en Render con el blueprint `render.yaml` (plan free, **solo
+API**: sin workers, sin disco y sin cron). Guía paso a paso:
+`docs/runbooks/deploy-render.md`.
+
 | Pieza | Valor |
 |---|---|
 | Proyecto | `body-ia` (root directory `frontend`, framework `vite`) |
@@ -417,11 +421,12 @@ cd frontend && vercel --prod      # o conecta el repo y deja que despliegue main
 
 **Limitaciones de esta demo** (no es un despliegue de producción):
 
-- El rewrite apunta a una URL concreta del backend, no a un dominio estable: si el backend
-  cambia de host hay que editar `frontend/vercel.json`. En producción real se sirve todo
-  detrás de Nginx (mismo origen y mismo certificado).
-- El backend sigue necesitando PostgreSQL, storage persistente y los 3 workers; Vercel solo
-  aloja la SPA.
+- El rewrite apunta a `https://bodyvision-api.onrender.com` (el `DOMAIN` del blueprint de
+  Render): si el servicio cambia de nombre hay que editar `frontend/vercel.json` y `render.yaml`
+  a la vez. Hay un test que falla si se desincronizan.
+- El backend de Render (plan free) no tiene workers, disco ni cron: los reportes, la pose y las
+  simulaciones se quedan en cola y las fotos se pierden al redesplegar.
+- En producción real se sirve todo detrás de Nginx (mismo origen y mismo certificado).
 - La demo no añade las cabeceras de seguridad de Nginx (CSP/HSTS): las pone el proxy.
 - Los previews con SSO de Vercel exigen sesión; la URL pública es la de producción.
 
@@ -511,7 +516,7 @@ vuelta + `alembic check` + pytest + ruff), frontend (`npm ci` + lint + build con
 
 ### Documentación de cierre
 
-- `docs/QA_CHECKLIST.md` — 76 ítems con comando, evidencia y firma.
+- `docs/QA_CHECKLIST.md` — 77 ítems con comando, evidencia y firma.
 - `docs/SEGURIDAD_Y_PRIVACIDAD.md` — modelo de amenazas, mapa de datos y riesgos residuales.
 - `docs/runbooks/` — `deploy`, `rollback`, `backup-restore`, `incident-response`,
   `key-rotation`, `worker-down`, `disk-full`, `database-unavailable`.

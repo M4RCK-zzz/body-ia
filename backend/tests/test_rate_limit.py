@@ -174,6 +174,66 @@ def test_trusted_proxies_false_is_not_truthy() -> None:
     assert _settings().trusted_proxies is False
 
 
+def test_client_ip_uses_last_forwarded_for_hop_behind_a_paas() -> None:
+    """Render añade su salto al final: los anteriores son del cliente."""
+    from starlette.requests import Request
+
+    from app.core.rate_limit_middleware import _client_ip
+
+    settings = _settings(proxy_mode="forwarded-for")
+    scope = {
+        "type": "http",
+        "headers": [(b"x-forwarded-for", b"1.2.3.4, 203.0.113.7, 10.0.0.9")],
+        "client": ("172.16.0.5", 12345),
+    }
+    assert _client_ip(Request(scope), settings) == "10.0.0.9"
+
+
+def test_rotating_forwarded_for_prefix_does_not_evade_the_paas_limit() -> None:
+    """Rotar los saltos del cliente no cambia la clave: el último salto manda."""
+    from starlette.requests import Request
+
+    from app.core.rate_limit_middleware import _client_ip
+
+    settings = _settings(proxy_mode="forwarded-for")
+    keys = set()
+    for i in range(5):
+        scope = {
+            "type": "http",
+            "headers": [(b"x-forwarded-for", f"198.51.100.{i}, 10.0.0.9".encode())],
+            "client": ("172.16.0.5", 12345),
+        }
+        keys.add(_client_ip(Request(scope), settings))
+    assert keys == {"10.0.0.9"}
+
+
+def test_client_ip_falls_back_when_the_proxy_header_is_missing() -> None:
+    from starlette.requests import Request
+
+    from app.core.rate_limit_middleware import _client_ip
+
+    scope = {"type": "http", "headers": [], "client": ("10.0.0.9", 12345)}
+    for mode in ("real-ip", "forwarded-for"):
+        assert _client_ip(Request(scope), _settings(proxy_mode=mode)) == "10.0.0.9"
+
+
+def test_proxy_mode_defaults_to_none_and_honours_legacy_trusted_proxies() -> None:
+    assert _settings().effective_proxy_mode == "none"
+    assert _settings(trusted_proxies=True).effective_proxy_mode == "real-ip"
+    # `PROXY_MODE` manda sobre la bandera heredada.
+    assert _settings(proxy_mode="forwarded-for", trusted_proxies=True).effective_proxy_mode == (
+        "forwarded-for"
+    )
+
+
+def test_proxy_mode_rejects_unknown_values() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        _settings(proxy_mode="trust-everything")
+
+
 def test_rotating_headers_does_not_evade_the_ip_limit(monkeypatch) -> None:
     """Rotar `X-Forwarded-For` no abre la puerta: el límite va por la IP real."""
     monkeypatch.setenv("RATE_LIMIT_LOGIN_PER_MINUTE", "2")

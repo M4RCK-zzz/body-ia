@@ -6,7 +6,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://8000-iwdjwqd5i74r2ocear4rb.e2b.app/api/:path*"
+      "destination": "https://bodyvision-api.onrender.com/api/:path*"
     },
     {
       "source": "/((?!assets/|draco/|models/).*)",

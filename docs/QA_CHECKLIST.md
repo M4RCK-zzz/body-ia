@@ -191,6 +191,15 @@
   - Evidencia: `docker/nginx/certs/` está en `.gitignore` (la clave privada nunca al repo).
 - [ ] **9.7** SPA: recargar en una ruta profunda (`/simulations/<id>`) no da 404.
 - [ ] **9.8** Assets con cache largo e `index.html` con `no-store`.
+- [ ] **9.9** Demo de la API en Render (plan free, opcional).
+  - Blueprint `render.yaml` aplicado → `bodyvision-api` **Live** y
+    `curl -fsS https://$RENDER_HOST/api/health/ready` → 200.
+  - `PROXY_MODE=forwarded-for` en el servicio → dos IPs distintas reciben límites
+    independientes en `/api/auth/login` (no todo el tráfico en 429).
+  - `DATABASE_URL` es la `connectionString` de Render (`postgres://…`): el arranque la
+    normaliza a `postgresql+psycopg://` y `alembic upgrade head` corre antes de uvicorn.
+  - `frontend/vercel.json` apunta al mismo host que `DOMAIN` del blueprint.
+  - Evidencia: límites aceptados en `docs/runbooks/deploy-render.md` (sin workers, sin disco).
 
 ---
 
@@ -261,7 +270,7 @@
 
 | Resultado | Valor |
 |---|---|
-| Ítems verificados | _n_ / 76 |
+| Ítems verificados | _n_ / 77 |
 | Fallos abiertos | _ninguno / lista_ |
 | Desviaciones respecto al plan | _ninguna / lista_ |
 | `pytest -q` | _passed_ |
