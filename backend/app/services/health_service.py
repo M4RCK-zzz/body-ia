@@ -10,6 +10,7 @@ Cuatro niveles, con propósitos distintos:
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, datetime
 
 from app.core.config import Settings
@@ -24,8 +25,15 @@ from app.schemas.health import (
     WorkersResponse,
 )
 
-# Contrato del storage: se escribe y se borra una clave de prueba efímera.
-_PROBE_KEY = "00000000000000000000000000000000"
+# Contrato del storage: se escribe, se lee y se borra una clave de prueba efímera.
+# La clave debe cumplir `STORAGE_KEY_PATTERN` (`{uuid}.{ext}`): un literal suelto
+# hace que el backend real la rechace y la readiness da 503 siempre. Se genera en
+# cada comprobación para que dos sondas simultáneas no colisionen entre sí.
+_PROBE_EXT = "jpg"
+
+
+def _probe_key() -> str:
+    return f"{uuid.uuid4()}.{_PROBE_EXT}"
 
 # Workers que corren en bucle: su latido debe ser reciente para el estado global.
 # `retention` es one-shot (se ejecuta con `--once` desde cron o a mano), así que
@@ -137,13 +145,14 @@ class HealthService:
         """
         if self._storage is None:
             return True
+        key = _probe_key()
         try:
             payload = b"ready-probe"
-            self._storage.put(_PROBE_KEY, payload)
+            self._storage.put(key, payload)
             try:
-                return self._storage.get(_PROBE_KEY) == payload
+                return self._storage.get(key) == payload
             finally:
-                self._storage.delete(_PROBE_KEY)
+                self._storage.delete(key)
         except Exception:
             return False
 

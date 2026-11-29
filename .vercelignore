@@ -1,0 +1,10 @@
+# Vercel construye solo `frontend/` (rootDirectory del proyecto), pero el
+# repositorio se sube entero: se excluye lo que no hace falta para el build.
+backend/
+docker/
+docs/
+scripts/
+.env.prod.example
+backend/.venv/
+frontend/node_modules/
+frontend/dist/
