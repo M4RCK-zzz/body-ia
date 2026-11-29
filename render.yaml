@@ -1,0 +1,77 @@
+# Render Blueprint — demo de la API de BODYVISION AI (plan free).
+#
+# Alcance: **solo la API** (panel, expedientes, mediciones, catálogo, analítica
+# y reportes). Guía y límites en `docs/runbooks/deploy-render.md`.
+#
+# Qué queda fuera y por qué (el plan free no lo permite):
+#   - worker-pose / worker-report / worker-simulation: los background workers
+#     requieren plan de pago, así que los análisis de pose, los reportes y las
+#     simulaciones se quedan en cola.
+#   - disco persistente: `UPLOAD_DIR` es efímero y las fotos y los PDF se
+#     pierden en cada despliegue o reinicio.
+#   - `retention` (cron job): también de pago.
+#   - Shell: el plan free no da acceso a shell, así que el primer admin se crea
+#     desde una máquina local (ver el runbook).
+#
+# El despliegue de producción completo es el de `docker-compose.prod.yml`
+# (ver `docs/runbooks/deploy.md`).
+
+databases:
+  - name: bodyvision-db
+    databaseName: bodyvision
+    user: bodyvision
+    # El Postgres gratuito de Render caduca a los ~30 días: para algo duradero,
+    # sube el plan aquí o apunta DATABASE_URL a otra base.
+    plan: free
+    postgresMajorVersion: "16"
+    region: oregon
+
+services:
+  - type: web
+    name: bodyvision-api
+    runtime: docker
+    plan: free
+    region: oregon
+    # `dockerfilePath` y `dockerContext` son relativos a la raíz del repo
+    # (no hay `rootDir`): la imagen copia `backend/` en `/app`.
+    dockerfilePath: ./docker/backend.Dockerfile
+    dockerContext: .
+    # Migraciones al arrancar: el plan free no admite `preDeployCommand`.
+    # El workdir de la imagen es `/app`, y el script ya hace `exec uvicorn`.
+    dockerCommand: sh scripts/render_start.sh
+    healthCheckPath: /api/health/live
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      # No hay dominio propio ni TLS propio: Render termina TLS en su borde.
+      - key: DOMAIN
+        value: bodyvision-api.onrender.com
+      - key: SECURITY_HEADERS
+        value: "true"
+      # Render añade su salto al final de X-Forwarded-For. Sin esto, todos los
+      # clientes comparten la IP del balanceador y el límite de 5 logins/minuto
+      # pasaría a ser global (bloquearía a usuarios legítimos).
+      - key: PROXY_MODE
+        value: forwarded-for
+      # Una sola instancia en free: menos procesos, más memoria disponible.
+      - key: WEB_CONCURRENCY
+        value: "1"
+      # `config.py` aborta en production si algún origen no es https://.
+      # Cámbialo por tu dominio real si renombras el proyecto de Vercel.
+      - key: CORS_ORIGINS
+        value: https://body-ia.vercel.app
+      - key: ALLOW_REGISTRATION
+        value: "false"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bodyvision-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      # El filesystem de Render es efímero: sirve para la demo, no para datos
+      # reales. El default del código ya es `<backend>/storage`.
+      - key: UPLOAD_DIR
+        value: /app/storage

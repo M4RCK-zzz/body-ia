@@ -37,9 +37,13 @@ RUN mkdir -p /app/storage /app/models && chown -R app:app /app/storage /app/mode
 USER app
 EXPOSE 8000
 
+# Comprueba liveness en el mismo puerto que sirve el proceso (`PORT` o 8000).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health/live', timeout=4).status == 200 else 1)"
+    CMD python -c "import os,urllib.request,sys; port=os.environ.get('PORT','8000'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{port}/api/health/live', timeout=4).status == 200 else 1)"
 
 # Sin `--reload` y sin migraciones en el arranque: `docker compose` ejecuta el
 # servicio one-shot `migrate` antes de levantar la API (decisión D3).
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${WEB_CONCURRENCY} --proxy-headers --forwarded-allow-ips='*'"]
+#
+# El puerto sale de `PORT` (Render y otros PaaS lo inyectan) y por defecto es
+# 8000, así que Compose no necesita definir nada (los compose publican 8000).
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips='*'"]

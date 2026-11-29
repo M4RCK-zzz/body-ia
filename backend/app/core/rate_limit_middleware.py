@@ -5,10 +5,13 @@ gastar conexiones ni argon2. La identidad se resuelve así:
 
 1. `user`: el `sub` del JWT si la petición lo trae (sin verificarlo: solo cuenta).
 2. `email`: el campo `email` del cuerpo JSON en `/auth/login`.
-3. `ip`: `X-Real-IP` (lo fija Nginx con `$remote_addr`, no el cliente) si el
-   proxy es de confianza; si no, la IP de la conexión. **Nunca** la primera IP de
-   `X-Forwarded-For`: ese extremo lo controla el cliente y rotarlo evadiría el
-   límite por IP.
+3. `ip`, según `PROXY_MODE`:
+   - `real-ip` (Nginx): `X-Real-IP`, que el proxy reescribe con `$remote_addr`.
+   - `forwarded-for` (Render y otros PaaS): el **último** salto de
+     `X-Forwarded-For`, que es el que añade el proxy del proveedor.
+   - `none`: la IP de la conexión TCP.
+   **Nunca** el primer salto de `X-Forwarded-For`: ese extremo lo escribe el
+   cliente y rotarlo evadiría el límite por IP.
 
 La clave se guarda **hasheada** en la decisión y en la auditoría: nunca se
 registra la IP ni el email en claro.
@@ -34,17 +37,25 @@ MAX_BODY_PEEK = 4096
 
 
 def _client_ip(request: Request, settings: Settings) -> str:
-    """IP a efectos de límite.
+    """IP a efectos de límite, según `PROXY_MODE` (ver el docstring del módulo).
 
-    Con `TRUSTED_PROXIES=true` se usa `X-Real-IP`, que Nginx reescribe con
-    `$remote_addr`. `X-Forwarded-For` **no** se usa nunca: su primer salto lo
-    escribe el cliente y rotarlo evadiría el límite por IP (se conserva `X-Real-IP`
-    como el salto fiable). Sin proxy de confianza, la IP de la conexión TCP.
+    Con `real-ip` se usa `X-Real-IP`, que Nginx reescribe con `$remote_addr`.
+    Con `forwarded-for` se usa el **último** salto de `X-Forwarded-For`: el
+    proveedor añade el suyo al final, así que los saltos previos (que el cliente
+    controla) se ignoran y rotarlos no evade el límite. Sin proxy, la IP de la
+    conexión TCP.
     """
-    if settings.trusted_proxies:
+    mode = settings.effective_proxy_mode
+    if mode == "real-ip":
         real_ip = request.headers.get("x-real-ip")
         if real_ip:
             return real_ip.strip()
+    elif mode == "forwarded-for":
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            last = forwarded.split(",")[-1].strip()
+            if last:
+                return last
     return request.client.host if request.client else "unknown"
 
 

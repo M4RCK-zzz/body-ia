@@ -134,11 +134,18 @@ Cross-Origin-Resource-Policy: same-origin
 - `/api/health*` y `/api/docs` **nunca** se limitan. `/api/health/workers` es la excepción
   de contenido: exige `admin` (devuelve versiones, iteraciones y `last_error` internos).
 - La clave se guarda **hasheada** (SHA-256 truncado): ni IPs ni emails en claro.
-- **La IP no es falsificable.** Con `TRUSTED_PROXIES=true` la identidad sale de `X-Real-IP`,
-  que Nginx sobrescribe con `$remote_addr` (`proxy_set_header X-Real-IP $remote_addr`).
-  `X-Forwarded-For` **no se lee nunca**: su primer salto lo escribe el cliente y rotarlo
-  evadiría el límite. Con `TRUSTED_PROXIES=false` (default) se usa la IP de la conexión TCP.
-  `TRUSTED_PROXIES` es `bool`: el literal `"false"` nunca activa la confianza.
+- **La IP no es falsificable.** La fuente depende de `PROXY_MODE`:
+  - `real-ip` (Nginx, valor del compose de producción): `X-Real-IP`, que Nginx sobrescribe
+    con `$remote_addr` (`proxy_set_header X-Real-IP $remote_addr`).
+  - `forwarded-for` (Render y otros PaaS): el **último** salto de `X-Forwarded-For`, que es
+    el que añade el proxy del proveedor. Los saltos anteriores los controla el cliente y se
+    ignoran, así que rotarlos no evita el límite.
+  - `none` (default): la IP de la conexión TCP. No se lee ninguna cabecera.
+
+  En **ningún** modo se usa el primer salto de `X-Forwarded-For`. `TRUSTED_PROXIES` sigue
+  existiendo por compatibilidad (`true` equivale a `PROXY_MODE=real-ip`) y es `bool`: el
+  literal `"false"` nunca activa la confianza. Si la API quedara expuesta sin proxy, dejar
+  `forwarded-for` permitiría falsificar la IP: por eso no es el valor por defecto.
 
 ### 4.6 Protección de archivos
 

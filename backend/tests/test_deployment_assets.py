@@ -246,3 +246,119 @@ def test_certificates_are_never_committed() -> None:
 
     dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")
     assert "docker/nginx/certs" in dockerignore, "la clave privada no entra en el contexto de build"
+
+
+# --- Render (plan free) ------------------------------------------------------
+
+RENDER_YAML = ROOT / "render.yaml"
+
+# Campos aceptados por el JSON Schema de Render (render.yaml.json). Si Render
+# añade otros, este conjunto se amplía; el test impide inventar claves o usar
+# campos de plan de pago (preDeployCommand, disk) en el blueprint gratuito.
+_RENDER_DB_FIELDS = {
+    "name", "databaseName", "user", "region", "plan", "diskSizeGB",
+    "storageAutoscalingEnabled", "connectionPool", "previewPlan",
+    "previewDiskSizeGB", "postgresMajorVersion", "highAvailability",
+    "ipAllowList", "readReplicas",
+}
+_RENDER_SERVICE_FIELDS = {
+    "type", "name", "region", "plan", "runtime", "repo", "branch", "image",
+    "rootDir", "dockerCommand", "dockerContext", "dockerfilePath",
+    "numInstances", "healthCheckPath", "scaling", "buildCommand",
+    "startCommand", "preDeployCommand", "registryCredential", "domain",
+    "domains", "envVars", "autoDeploy", "autoDeployTrigger",
+    "initialDeployHook", "disk", "buildFilter", "previews",
+    "maxShutdownDelaySeconds", "ipAllowList", "renderSubdomainPolicy",
+}
+_RENDER_ENV_FIELDS = {
+    "key", "value", "generateValue", "sync", "previewValue",
+    "fromDatabase", "fromService", "fromGroup",
+}
+
+
+def _render_doc() -> dict:
+    yaml = pytest.importorskip("yaml")
+    return yaml.safe_load(RENDER_YAML.read_text(encoding="utf-8"))
+
+
+def test_render_blueprint_uses_only_documented_fields() -> None:
+    doc = _render_doc()
+    assert set(doc) <= {"databases", "services", "envVarGroups", "projects"}
+
+    database = doc["databases"][0]
+    assert set(database) <= _RENDER_DB_FIELDS, set(database) - _RENDER_DB_FIELDS
+
+    service = doc["services"][0]
+    assert set(service) <= _RENDER_SERVICE_FIELDS, set(service) - _RENDER_SERVICE_FIELDS
+    for env_var in service["envVars"]:
+        assert set(env_var) <= _RENDER_ENV_FIELDS, env_var.get("key")
+
+
+def test_render_blueprint_fits_the_free_plan() -> None:
+    """El plan free no admite disco ni pre-deploy: el blueprint no puede usarlos."""
+    doc = _render_doc()
+    assert doc["databases"][0]["plan"] == "free"
+
+    service = doc["services"][0]
+    assert service["plan"] == "free"
+    assert "disk" not in service
+    assert "preDeployCommand" not in service
+    # Solo la API: los workers y el cron son de pago.
+    assert [s["type"] for s in doc["services"]] == ["web"]
+
+
+def test_render_service_builds_the_api_image_and_migrates_at_boot() -> None:
+    service = _render_doc()["services"][0]
+    assert service["runtime"] == "docker"
+    assert service["dockerfilePath"] == "./docker/backend.Dockerfile"
+    assert service["dockerContext"] == "."
+    # Ruta relativa al WORKDIR de la imagen (`/app`), no a la raíz del repo.
+    assert service["dockerCommand"] == "sh scripts/render_start.sh"
+    assert service["healthCheckPath"] == "/api/health/live"
+
+
+def test_render_env_wires_the_proxy_and_the_database() -> None:
+    service = _render_doc()["services"][0]
+    env = {item["key"]: item for item in service["envVars"]}
+
+    # Detrás del proxy de Render: la IP del cliente sale de X-Forwarded-For.
+    assert env["PROXY_MODE"]["value"] == "forwarded-for"
+    assert env["ENVIRONMENT"]["value"] == "production"
+    assert env["DATABASE_URL"]["fromDatabase"] == {
+        "name": "bodyvision-db",
+        "property": "connectionString",
+    }
+    assert env["JWT_SECRET"]["generateValue"] is True
+    # Producción exige https:// y registro cerrado por defecto.
+    assert env["CORS_ORIGINS"]["value"].startswith("https://")
+    assert env["ALLOW_REGISTRATION"]["value"] == "false"
+
+
+def test_render_start_script_is_executable_and_migrates_before_serving() -> None:
+    script = ROOT / "backend" / "scripts" / "render_start.sh"
+    content = script.read_text(encoding="utf-8")
+    assert "alembic upgrade head" in content
+    assert content.index("alembic upgrade head") < content.index("exec uvicorn")
+    assert "${PORT:-8000}" in content
+    subprocess.run(["sh", "-n", str(script)], check=True)
+
+
+def test_vercel_proxy_points_at_the_render_backend() -> None:
+    """La demo de Vercel reenvía `/api` al host del blueprint de Render.
+
+    Si el proyecto de Render se renombra, este test falla: hay que actualizar
+    `frontend/vercel.json` y el `DOMAIN` del blueprint a la vez.
+    """
+    import json
+
+    cfg = json.loads((ROOT / "frontend" / "vercel.json").read_text(encoding="utf-8"))
+    env = {item["key"]: item for item in _render_doc()["services"][0]["envVars"]}
+    api_host = f"https://{env['DOMAIN']['value']}"
+
+    api_rewrite = next(r for r in cfg["rewrites"] if r["source"].startswith("/api"))
+    assert api_rewrite["destination"] == f"{api_host}/api/:path*"
+    # Fallback de React Router: los activos no se reescriben.
+    assert any("index.html" in r["destination"] for r in cfg["rewrites"])
+    # Mismo origen: el cliente pide `/api` al propio Vercel.
+    assert cfg["outputDirectory"] == "dist"
+

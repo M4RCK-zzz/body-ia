@@ -58,6 +58,10 @@ services:
       # Sin TLS en el proxy interno: TLS termina en Nginx.
       CORS_ORIGINS: https://${DOMAIN:?Define DOMAIN en .env.prod}
       TRUSTED_PROXIES: "true"
+      # La IP del rate limit sale de `X-Real-IP`, que Nginx reescribe con
+      # `$remote_addr`. Se pasa desde `.env.prod` para que Nginx y la API no
+      # queden con modos distintos.
+      PROXY_MODE: ${PROXY_MODE:-real-ip}
       LOG_JSON: "true"
       UPLOAD_DIR: /app/storage
       POSE_MODEL_PATH: /app/models/pose_landmarker_full.task
