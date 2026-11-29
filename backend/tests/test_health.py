@@ -86,6 +86,36 @@ def test_readiness_returns_503_when_storage_fails(client_factory, app):
     assert storage["ok"] is False
 
 
+def test_readiness_probe_key_is_accepted_by_the_real_storage(tmp_path):
+    """La sonda de readiness debe cumplir el contrato real de claves.
+
+    Los fakes aceptan cualquier clave, así que un literal inválido pasaba los
+    tests y dejaba `/api/health/ready` en 503 en cualquier despliegue real.
+    """
+    from app.integrations.storage.local import LocalStorageBackend
+    from app.services.health_service import HealthService
+
+    class _Repo:
+        def ping(self):
+            return True
+
+        def current_revision(self):
+            return "0009"
+
+    storage = LocalStorageBackend(tmp_path / "storage")
+    from app.core.config import Settings
+
+    service = HealthService(
+        repository=_Repo(),
+        settings=Settings(database_url="sqlite+pysqlite:///:memory:"),
+        storage=storage,
+    )
+
+    assert service._storage_roundtrip() is True
+    # Y deja el storage limpio: la clave efímera se borra (queda el shard vacío).
+    assert [p for p in (tmp_path / "storage").rglob("*") if p.is_file()] == []
+
+
 def _identity_api(test_client, roles: list[str]):
     """Cliente con identidad real de `identity_fakes` encima de los fakes de salud.
 
