@@ -398,6 +398,33 @@ $DC ps
 - La base **no publica puertos** y corre como usuario sin privilegios en la app.
 - `VITE_API_URL=""` en producción → URLs relativas (mismo origen).
 
+### Demo del frontend en Vercel (opcional)
+
+El despliegue de producción es el de arriba (Docker + Nginx). Como extra, el frontend puede
+publicarse en Vercel sin tocar nada de eso: `frontend/vercel.json` ya trae lo necesario.
+
+| Pieza | Valor |
+|---|---|
+| Proyecto | `body-ia` (root directory `frontend`, framework `vite`) |
+| Build | `npm run build` → `dist` (el mismo del CI) |
+| Variable | `VITE_API_URL=""` (mismo origen) |
+| `/api/*` | rewrite de `vercel.json` al backend → el navegador nunca cruza orígenes |
+
+```bash
+npm i -g vercel
+cd frontend && vercel --prod      # o conecta el repo y deja que despliegue main
+```
+
+**Limitaciones de esta demo** (no es un despliegue de producción):
+
+- El rewrite apunta a una URL concreta del backend, no a un dominio estable: si el backend
+  cambia de host hay que editar `frontend/vercel.json`. En producción real se sirve todo
+  detrás de Nginx (mismo origen y mismo certificado).
+- El backend sigue necesitando PostgreSQL, storage persistente y los 3 workers; Vercel solo
+  aloja la SPA.
+- La demo no añade las cabeceras de seguridad de Nginx (CSP/HSTS): las pone el proxy.
+- Los previews con SSO de Vercel exigen sesión; la URL pública es la de producción.
+
 ### TLS
 
 Los certificados viven en `docker/nginx/certs/` (bind mount, **ignorado por git** porque
